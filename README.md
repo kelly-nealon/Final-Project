@@ -10,8 +10,8 @@ This analysis looks at how live and standing dead trees have changed in Colorado
 
 ## Files
 
-- `Final_Project.Rmd`: the report, including all charts and analysis
-- `Final_Project.html`: the finished report
+- `Final-Project_Nealon.Rmd`: the report, including all charts and analysis
+- `Final-Project_Nealon.html`: the finished report
 - `get_data.R`: downloads the Colorado FIA data (about 165 MB)
 - `make_table.R`: calculates trees per acre by species and year
 - `results/co_trees.csv`: the summary table used in the report
