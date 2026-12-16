@@ -19,7 +19,7 @@ This analysis looks at how live and standing dead trees have changed in Colorado
 ## How to run it
 
 1. Install the packages: `install.packages(c("tidyverse", "rmarkdown", "plotly", "here", "rFIA"))`
-2. Open the project in RStudio and knit `Final_Project.Rmd`.
+2. Open the project in RStudio and knit `Final-Project_Nealon.Rmd`.
 
 The summary table is included, you don't need to download the raw data. To rebuild it from scratch, run `get_data.R` and then `make_table.R`. The raw data is not in this repo because of its size.
 
