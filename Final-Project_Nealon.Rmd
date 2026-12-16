@@ -1,0 +1,227 @@
+---
+title: "Final Project: What's happening with Colorado's Trees?"
+author: "Kelly Nealon"
+date: "December 10, 2026"
+output:
+  html_document:
+    theme: yeti
+    toc: true
+    toc_float: true
+    code_folding: hide
+editor_options:
+  markdown:
+    wrap: 72
+---
+
+
+```{css, echo=FALSE}
+#header {
+  background: #1F4D3A;
+  padding: 30px;
+  border-radius: 10px;
+  margin: 20px 0;
+}
+#header h1, #header h4 { color: white; }
+h2 {
+  color: #1F4D3A;
+  border-bottom: 3px solid #E0A100;
+  padding-bottom: 6px;
+  margin-top: 40px;
+}
+.list-group-item.active, .list-group-item.active:hover {
+  background-color: #1F4D3A;
+  border-color: #1F4D3A;
+}
+.key-finding {
+  background: #F3F7F2;
+  border-left: 6px solid #E0A100;
+  padding: 15px 20px;
+  margin: 20px 0;
+  font-size: 1.15em;
+}
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+library(tidyverse)
+library(plotly)
+library(here)
+
+species_colors <- c(
+  "Engelmann spruce" = "#1B4965",
+  "lodgepole pine"   = "#C1440E",
+  "subalpine fir"    = "#5FA8A0",
+  "quaking aspen"    = "#E0A100",
+  "ponderosa pine"   = "#8C5A3C",
+  "Douglas-fir"      = "#5B8C3A"
+)
+```
+
+::: {.key-finding}
+**Key finding:** Engelmann spruce lost more live trees per acre than any other species I studied, and it was the only one with a clear increase in standing dead trees.
+:::
+
+![Colorado forest. Photo: John Naschinski 2018](forest.jpg){width=60%}
+
+
+
+## Background and question
+I am very interested in global forest cover, and thought it would be really interesting to focus on colorado forests specifically.
+
+According to Global Nature Watch (former Global Forest Watch, they rebranded):
+As of 2020, 22% of land cover in Colorado was natural forests and 0.14% was non-natural tree cover.And, in 2025, Colorado lost 35 kha of natural forest. 
+
+ 
+Also, I looked at current reports on Bark Beetle outbreak in the area. According to the Colorado State Forest Service: "Results from surveyed areas in Larimer, Boulder, Gilpin, Jefferson, Clear Creek, Teller, Park, Douglas and El Paso counties show increasing mountain pine beetle populations. Impacted acreage in these counties increased from 2,236 acres in 2024 to 5,544 acres in 2025, equivalent to a 148% increase, or 2.48 times the area observed the prior year. On-the-ground reports from CSFS foresters and forest health staff confirmed these aerial observations."
+
+Mountain pine beetle has affected about 3.4 million acres of pine forest since 1996 (Negrón & Cain, 2019). Spruce beetle has affected at least 1.88 million acres since 2000 and caused tree deaths in about 40% of the state's high-elevation Engelmann spruce forests (USDA Forest Service, 2020).
+
+Another consideration is drought. 
+Over the past decade, Colorado has had severe, multi-year droughts (drought.gov ; climate.colostate.edu/drought_info). 
+
+Drought and bark beetle outbreaks also contribute to wildfires, which can all significantly impact tree cover. 
+
+So, the question I'm focusing on is: how have alive and standing dead trees changed in Colorado's forests. And, which tree species are losing the most?
+
+## Data and methods
+
+I used data from the USDA Forest Service's Forest Inventory and Analysis (FIA) program. FIA surveys trees on forest plots. I downloaded the Colorado data with the `rFIA` package in R and estimated live and standing dead trees per acre from a time frame of 2005 to 2023 for 6 of the state's main tree species.
+
+I only included trees that were at least 5 inches or greater in diameter. When I tried included smaller trees the number of standing dead trees jumped after 2015, but that jump disappeared for aspen when I removed them. To me, this suggested that it came from how small trees were counted.
+
+For each species I calculated the percentage of standing trees that were dead. I then compared 2013 with 2023 using 95% confidence intervals and p-values based on FIA's sampling error. I chose years 10 years apart because each estimate combines several years of surveys, so years close together share a lot of the same data.
+
+## Results
+
+This graph shows number of standing dead trees per acre in Colorado forests. 
+```{r dead-trees-chart, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(plotly)
+library(here)
+
+co_trees <- read_csv(here("results", "co_trees.csv"))
+
+main_species <- c("lodgepole pine", "Engelmann spruce", "subalpine fir",
+                  "quaking aspen", "ponderosa pine", "Douglas-fir")
+
+dead_chart <- co_trees |>
+  filter(status == "Standing dead", COMMON_NAME %in% main_species) |>
+  mutate(TPA = round(TPA, 2)) |>
+  rename(Year = YEAR, Species = COMMON_NAME, `Dead trees per acre` = TPA) |>
+  ggplot(aes(x = Year, y = `Dead trees per acre`, color = Species)) +
+  geom_line() +
+  geom_point() +
+  labs(title = "Standing dead trees in Colorado's forests") +
+    scale_color_manual(values = species_colors) +
+  theme_minimal()
+
+ggplotly(dead_chart)
+```
+
+This graph below shows the percent of standing trees that are dead, per species 
+```{r percent-dead-chart, message=FALSE, warning=FALSE}
+percent_dead <- co_trees |>
+  filter(COMMON_NAME %in% main_species) |>
+  select(YEAR, COMMON_NAME, status, TPA) |>
+  pivot_wider(names_from = status, values_from = TPA) |>
+  mutate(Percent = round(100 * `Standing dead` / (Live + `Standing dead`), 1)) |>
+  rename(Year = YEAR, Species = COMMON_NAME)
+
+percent_chart <- ggplot(percent_dead,
+                        aes(x = Year, y = Percent, color = Species)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Share of standing trees that are dead",
+    y = "Percent dead"
+  ) +
+    scale_color_manual(values = species_colors) +
+  theme_minimal()
+
+ggplotly(percent_chart)
+```
+
+### Were the changes greater than sampling error?
+
+```{r change-test, message=FALSE, warning=FALSE}
+# TPA_SE is a percentage of the estimate, so convert it to trees per acre
+changes <- co_trees |>
+  filter(COMMON_NAME %in% main_species, YEAR %in% c(2013, 2023)) |>
+  mutate(se = TPA * TPA_SE / 100) |>
+  select(YEAR, COMMON_NAME, status, TPA, se) |>
+  pivot_wider(names_from = YEAR, values_from = c(TPA, se)) |>
+  mutate(
+    change = TPA_2023 - TPA_2013,
+    se_change = sqrt(se_2013^2 + se_2023^2),
+    low = change - 1.96 * se_change,
+    high = change + 1.96 * se_change,
+    p_value = 2 * pnorm(-abs(change / se_change))
+  )
+
+ggplot(changes, aes(x = change, y = COMMON_NAME, color = status)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_pointrange(aes(xmin = low, xmax = high), show.legend = FALSE) +
+  facet_wrap(~status, scales = "free_x") +
+  labs(
+    title = "Change in trees per acre, 2013 to 2023",
+    x = "Change in trees per acre (with 95% confidence interval)",
+    y = NULL
+  ) +
+    scale_color_manual(values = c("Live" = "#3A7D44", "Standing dead" = "#8C5A3C")) + 
+  theme_minimal()
+
+changes |>
+  select(Species = COMMON_NAME, Status = status, `2013` = TPA_2013,
+         `2023` = TPA_2023, Change = change, `P-value` = p_value) |>
+  knitr::kable(digits = c(0, 0, 1, 1, 1, 3))
+```
+
+**Figure 3.** Change in live and standing dead trees per acre, 2013 to 2023. Bars show 95% confidence intervals.
+
+
+
+```{r spruce-numbers, include=FALSE}
+spruce_live <- filter(changes, COMMON_NAME == "Engelmann spruce", status == "Live")
+spruce_dead <- filter(changes, COMMON_NAME == "Engelmann spruce", status == "Standing dead")
+```
+
+Results:
+Four of the six species lost live trees by an amount greater than sampling error: Engelmann spruce, quaking aspen, lodgepole pine, and subalpine fir. Spruce lost the most, decreasing from `r round(spruce_live$TPA_2013, 1)` to `r round(spruce_live$TPA_2023, 1)` live trees per acre. Its standing dead trees rose from `r round(spruce_dead$TPA_2013, 1)` to `r round(spruce_dead$TPA_2023, 1)` per acre, the only species that really clearly increased. Ponderosa pine and Douglas-fir showed pretty much no clear change.
+
+
+## Conclusions and limitations
+
+Engelmann spruce changed the most out of the six tree species I focused on here. It lost the most live trees per acre between 2013 and 2023 and it was the only tree species with a clear increase in standing dead trees. This is consistent with Colorado's spruce beetle outbreak. In 2016, spruce beetle was Colorado's most damaging forest insect for the 5th year in a row (Colorado State Forest Service, 2017).
+
+Lodgepole pine also lost live trees, but its standing dead trees did not clearly increase. One possible reason for this is timing, since the large mountain pine beetle outbreak ended around 2013 (Colorado State Forest Service). Many of those trees may have died before my comparison began (prior to 2013).
+
+The analysis I did here has several possible limitations:
+
+1. This analysis didn't test any causes behind a decrease in live trees, or increases in standing dead trees. The data show which species changed, but not whether this was caused by beetles, drought, fire, logging/deforestation, etc. 
+2. This analysis only counted standing dead trees. Trees that had fallen or been removed are missing, so total tree deaths are probably higher.
+3. Small trees are excluded from the analysis, so these results don't say anything about young trees or regrowth.
+
+I would be really interested to further explore limitation 1, and really dig into the causes behind these changes in forest cover. I would be particuarly interested in drought, because that's what I look at in my own research 
+
+
+## References
+
+Colorado Climate Center. *Drought information and resources*. Colorado State University. <https://climate.colostate.edu/drought_info.html>
+
+Colorado State Forest Service. (2017). *Spruce beetle epidemic continues to expand, kill trees in Colorado*. <https://csfs.colostate.edu/2017/01/25/spruce-beetle-epidemic-expands-in-colorado/>
+
+Colorado State Forest Service. (2026). *2025 forest health report: Mountain pine beetle*. <https://csfs.colostate.edu/forest-management/forest-health-report-2025/mountain-pine-beetle/>
+
+Colorado State Forest Service. *Mountain pine beetle*. <https://csfs.colostate.edu/forest-management/common-forest-insects-diseases/mountain-pine-beetle/>
+
+Global Nature Watch. *Colorado, United States deforestation rates & statistics*.  <https://globalnaturewatch.org/dashboards/country/USA/6/>
+
+National Integrated Drought Information System. *Colorado*. Drought.gov. <https://www.drought.gov/states/colorado>
+
+Negrón, J. F., & Cain, B. (2019). Mountain pine beetle in Colorado: A story of changing forests. *Journal of Forestry*. <https://doi.org/10.1093/jofore/fvy032>
+
+Stanke, H., Finley, A. O., Weed, A. S., Walters, B. F., & Domke, G. M. (2020). rFIA: An R package for estimation of forest attributes with the US Forest Inventory and Analysis database. *Environmental Modelling & Software*. <https://doi.org/10.1016/j.envsoft.2020.104664>
+
+USDA Forest Service. (2020). *Colorado forest health highlights 2020*. <https://fs.usda.gov/foresthealth/docs/fhh/CO_FHH_2020.pdf>
+
+USDA Forest Service. *FIA DataMart* [Colorado data set]. <https://apps.fs.usda.gov/fia/datamart/datamart.html>
